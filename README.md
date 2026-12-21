@@ -9,3 +9,8 @@ setx PYTHONUTF8 1
 ```bash
 uv add "langgraph-cli[inmem]" langchain langchain-anthropic feedparser sqlalchemy "psycopg[binary]" alembic pydantic-settings colorama
 ```
+
+- alembic
+```
+uv run alembic init alembic
+```
