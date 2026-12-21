@@ -20,3 +20,13 @@ uv run alembic init alembic
 uv run alembic revision --autogenerate --rev-id 0001 -m "articles 테이블생성"
 uv run alembic upgrade head
 ```
+
+- langgraph server
+```
+uv run langgraph dev --no-reload
+```
+
+- agentchat 연결
+```
+https://agentchat.vercel.app/ 사이트에서 연결
+```

@@ -33,7 +33,7 @@ def search_articles(keyword: str):
     """
     제목, 요약에 keyword가 들어간 글을 찾는다. 제목, 링크, 날짜, 요약 정보를 리턴
     """
-    with SessionLocal as db:
+    with SessionLocal() as db:
         stmt = select(Article).where(
             Article.title.icontains(keyword) | Article.summary.icontains(keyword)
         )
