@@ -14,3 +14,9 @@ uv add "langgraph-cli[inmem]" langchain langchain-anthropic feedparser sqlalchem
 ```
 uv run alembic init alembic
 ```
+
+- 마이그레이션
+```
+uv run alembic revision --autogenerate --rev-id 0001 -m "articles 테이블생성"
+uv run alembic upgrade head
+```
