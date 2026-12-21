@@ -6,27 +6,72 @@ START => GN 데이터 수집
 from typing import TypedDict, Annotated
 import operator
 
+from langgraph.graph import START, END, StateGraph
+import feedparser
+from datetime import datetime
+
 class CollectState(TypedDict):
     fetched: Annotated[list[dict], operator.add]
     new_articles: list[dict] 
     saved_count: int
 
-def read_feed():
-    pass
+def read_feed(url, source):
+    feed = feedparser.parse(url)
+    articles = []
+    for entry in feed.entries:
+        articles.append({
+            'source': source,
+            'title': entry.title,
+            'link': entry.link,
+            'published': datetime(*entry.published_parsed[:6]),
+            'summary': entry.summary
+        })
+    return articles
 
-def fetch_geeknews():
-    pass
+def fetch_geeknews(state: CollectState):
+    return {'fetched': read_feed('https://feeds.feedburner.com/geeknews-feed', 'geeknews')}
 
-def fetch_hn():
-    pass
-
-def filter_new():
-    pass
-
-def save():
-    pass
+def fetch_hn(state: CollectState):
+    return {'fetched': read_feed('https://hnrss.org/newest', 'hn')}
 
 
+from database import SessionLocal
+from sqlalchemy import select
+from models import Article
+def filter_new(state: CollectState):
+    new_articles = []
+    with SessionLocal() as db:
+        for article in state['fetched']:
+            found = db.scalar(select(Article).where(Article.link == article['link']))
+            if not found:
+                new_articles.append(article)
+    return {'new_articles': new_articles}
+
+
+def save(state: CollectState):
+    with SessionLocal() as db:
+        for article in state['new_articles']:
+            db.add(Article(**article))
+        db.commit()
+    return {'saved_count': len(state['new_articles'])}
+
+builder = StateGraph(CollectState)
+builder.add_node('fetch_geeknews', fetch_geeknews)
+builder.add_node('fetch_hn', fetch_hn)
+builder.add_node('filter_new', filter_new)
+builder.add_node('save', save)
+
+builder.add_edge(START, 'fetch_geeknews')
+builder.add_edge(START, 'fetch_hn')
+builder.add_edge('fetch_geeknews', 'filter_new')
+builder.add_edge('fetch_hn', 'filter_new')
+builder.add_edge('filter_new', 'save')
+builder.add_edge('save', END)
+graph = builder.compile()
+
+if __name__ == '__main__':
+    result = graph.invoke({})
+    print('저장', result['saved_count'], '건')
 
 
 
