@@ -1,7 +1,8 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "news": "./agent.py:agent"
+    "news": "./agent.py:agent",
+    "collect": "./collect.py:graph"
   },
   "env": ".env"
 }
