@@ -9,12 +9,16 @@ from sqlalchemy import select
 model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
 
 @tool
-def recent_articles(count: int = 10):
+def recent_articles(count: int = 10, source: str = ''):
     """
     최근 글을 count개 가져온다. 제목, 링크, 날짜, 요약정보를 리턴
+    source는 geeknews, hn (비우면 모두)
     """
     with SessionLocal() as db:
-        stmt = select(Article).order_by(Article.published.desc()).limit(count)
+        stmt = select(Article)
+        if source:
+            stmt = stmt.where(Article.source == source)
+        stmt = stmt.order_by(Article.published.desc()).limit(count)
         articles = db.scalars(stmt).all()
 
         items = []
