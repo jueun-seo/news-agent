@@ -5,6 +5,7 @@ from langchain.tools import tool
 from database import SessionLocal
 from models import Article
 from sqlalchemy import select
+import trafilatura
 
 model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
 
@@ -55,6 +56,39 @@ def search_articles(keyword: str):
         return items
 
 
+@tool
+def read_article(link: str):
+    """
+    link의 원문을 읽어서 본문에 해당하는 글을 리턴
+    """
+    html = trafilatura.fetch_url(link)
+    if html is None:
+        return '원문을 받을수 없습니다.'
+
+    text = trafilatura.extract(html)
+    if text is None:
+        return '본문이 없습니다.'
+
+    return text
+
+
+READER_PROMPT = '''
+너는 개발 아티클 요약 담당이야. 받은 주소의 원문을 read_article로 읽고 한국어로 요약해.
+- 무엇인지, 왜 나왔는지, 핵심내용을 다섯줄 안으로 요약.
+- 원문을 못읽은 경우는 못읽었다고만 답해.
+'''
+
+reader = create_agent(model, tools=[read_article], system_prompt=READER_PROMPT)
+
+@tool
+def summarize_article(link: str):
+    """
+    link의 원문을 요약담당이 읽고 한국어로 요약해준다.
+    """
+    result = reader.invoke({'messages': [{'role': 'user', 'content': link}]})
+    return result['messages'][-1].text
+
+
 SYSTEM_PROMPT = '''
 너는 개발 소식 비서야. 짧게 한국어로 답해줘
 
@@ -64,6 +98,6 @@ SYSTEM_PROMPT = '''
 
 agent = create_agent(
     model,
-    tools =[recent_articles, search_articles],
+    tools =[recent_articles, search_articles, summarize_article],
     system_prompt=SYSTEM_PROMPT
 )
