@@ -48,7 +48,7 @@ def search_articles(keyword: str):
             items.append({
                 'title': article.title,
                 'link': article.link,
-                'publiched': str(article.published),
+                'published': str(article.published),
                 'summary': article.summary
             })
 
