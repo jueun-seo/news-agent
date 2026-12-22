@@ -23,6 +23,10 @@ def brief(state: MorningState, runtime: Runtime):
     return {'briefing': result['briefing']}
 
 def notify(state: MorningState):
-    response = httpx.post(settings.DISCORD_WEBHOOK_URL, json={'content': state['briefing']})
+    briefing = state['briefing']
+    for start in range(0, len(briefing), 2000):
+        chunk = briefing[start : start+2000]
+
+    response = httpx.post(settings.DISCORD_WEBHOOK_URL, json={'content': chunk})
     print('디스코드 응답: ', response.status_code)
     return {}
