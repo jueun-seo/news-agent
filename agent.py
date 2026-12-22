@@ -121,7 +121,7 @@ class Picked(BaseModel):
 picker = model.with_structured_output(Picked)
 
 class BriefingState(TypedDict):
-    insterests: list[str]
+    interests: list[str]
     articles: list[str]
     summaries: list[str]
     briefing: str
