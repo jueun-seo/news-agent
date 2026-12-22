@@ -2,7 +2,8 @@
   "dependencies": ["."],
   "graphs": {
     "news": "./agent.py:agent",
-    "collect": "./collect.py:graph"
+    "collect": "./collect.py:graph",
+    "morning": "./morning.py:graph"
   },
   "env": ".env"
 }

@@ -11,6 +11,10 @@ from typing import TypedDict
 from langgraph.graph import START, END, StateGraph
 from pydantic import BaseModel, Field
 
+from langgraph.types import Send
+import operator 
+from typing import Annotated
+
 model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
 
 
@@ -123,10 +127,12 @@ picker = model.with_structured_output(Picked)
 class BriefingState(TypedDict):
     interests: list[str]
     articles: list[str]
-    summaries: list[str]
+    summaries: Annotated[list[str], operator.add]
     briefing: str
 
-
+class ArticleState(TypeDict):
+    article: dict
+    
 def pick(state: BriefingState):
     with SessionLocal() as db:
         stmt = select(Article).order_by(Article.published.desc()).limit(50)
@@ -173,6 +179,22 @@ def summarize_all(state: BriefingState):
 
     return {'summaries': summaries}
 
+def summarize_one():
+    article = state['article']
+    if article['source'] == 'geeknews':
+        summary = article['summary']
+    else:
+        summary = summarize_article.invoke({'link': article['link']})
+    return {'summaries': [f'{article['title']}\n{article['link']}\n{summary}']}
+
+def to_each_article(state: BriefingState):
+    sends = [Send(1), Send(2), Send(3)....]
+
+    for article in state['articles']:
+        sends.append(Send('summarize_one', {'article': article}))
+
+    return sends 
+
 def write_briefing(state: BriefingState):
     prompt = f'''
     아래의 글 요약된 내용을 바탕으로 오늘의 개발 소식 브리핑을 쓴다.
@@ -190,7 +212,10 @@ builder.add_node('write_briefing', write_briefing)
 
 builder.add_edge(START, 'pick')
 builder.add_edge('pick', 'summarize_all')
+
 builder.add_edge('summarize_all', 'write_briefing')
+builder.add_conditional_edges('pick', to_each_article, ['summarize_one'])
+
 builder.add_edge('write_briefing', END)
 briefing_graph = builder.compile()
 

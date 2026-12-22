@@ -1,0 +1,28 @@
+from typing import TypedDict
+from langgraph.graph import START, END, StateGraph
+
+from collect import graph as collect_graph
+from agent import briefing_graph
+from config import settings 
+
+from langgraph.runtime import Runtime
+import httpx
+
+class MorningState(TypedDict):
+    saved_count: int
+    briefing: str
+
+def collect(state: MorningState):
+    result = collect_graph.invoke({})
+    print('데이터수집: ', result['saved_count'], '건')
+    return {'saved_count': result['saved_count']}
+
+def brief(state: MorningState, runtime: Runtime):
+    itme = runtime.store.get(('users', ), 'me')
+    result = briefing_graph.invoke({'interests': item.value['interests']})
+    return {'briefing': result['briefing']}
+
+def notify(state: MorningState):
+    response = httpx.post(settings.DISCORD_WEBHOOK_URL, json={'content': state['briefing']})
+    print('디스코드 응답: ', response.status_code)
+    return {}
