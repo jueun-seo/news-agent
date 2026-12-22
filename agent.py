@@ -7,7 +7,13 @@ from models import Article
 from sqlalchemy import select
 import trafilatura
 
+from typing import TypedDict
+from langgraph.graph import START, END, StateGraph
+from pydantic import BaseModel, Field
+
 model = ChatAnthropic(model='claude-haiku-5-5', api_key=settings.ANTHROPIC_API_KEY)
+
+
 
 @tool
 def recent_articles(count: int = 10, source: str = ''):
@@ -106,12 +112,109 @@ def get_interests(runtime: ToolRuntime):
     return item.value['interests']
 
 
+
+
+
+class Picked(BaseModel):
+    links: list[str] = Field(description='관심 기술에 맞는 글의 link 목록')
+
+picker = model.with_structured_output(Picked)
+
+class BriefingState(TypedDict):
+    insterests: list[str]
+    articles: list[str]
+    summaries: list[str]
+    briefing: str
+
+
+def pick(state: BriefingState):
+    with SessionLocal() as db:
+        stmt = select(Article).order_by(Article.published.desc()).limit(50)
+        articles = db.scalars(stmt).all()
+
+    article_list = ''
+
+    for article in articles:
+        article_list += f'{article.source} | {article.link} | {article.title}\n'
+
+    prompt = f'''
+    관심기술 : {state['interests']}
+
+    글 목록 (출처 | link | 제목):
+    {article_list}
+    사용자의 관심 기술에 맞는 글을 geeknews와 hn에서 각각 세개까지 골라줘.
+    '''
+
+    result = picker.invoke(prompt)
+
+    picked = []
+    for article in articles:
+        if article.link in result.links:
+            picked.append({
+                'source': article.source,
+                'title': article.title,
+                'link': article.link,
+                'summary': article.summary
+            })
+
+    return {'articles': picked}
+
+
+def summarize_all(state: BriefingState):
+    summaries = []
+
+    for article in state['articles']:
+        if article['source'] == 'geeknews':
+            summary = article['summary']
+        else:
+            summary = summarize_article.invoke({'link': article['link']})
+        
+        summaries.append(f'{article['title']}\n{article['link']}\n{summary}')
+
+    return {'summaries': summaries}
+
+def write_briefing(state: BriefingState):
+    prompt = f'''
+    아래의 글 요약된 내용을 바탕으로 오늘의 개발 소식 브리핑을 쓴다.
+    글마다 제목 한줄, 요약 두줄, 링크
+
+    {'\n'.join(state['summaries'])}
+    '''
+    answer = model.invoke(prompt)
+    return {'briefing': answer.text}
+
+builder = StateGraph(BriefingState)
+builder.add_node('pick', pick)
+builder.add_node('summarize_all', summarize_all)
+builder.add_node('write_briefing', write_briefing)
+
+builder.add_edge(START, 'pick')
+builder.add_edge('pick', 'summarize_all')
+builder.add_edge('summarize_all', 'write_briefing')
+builder.add_edge('write_briefing', END)
+briefing_graph = builder.compile()
+
+
+@tool
+def make_briefing(runtime: ToolRuntime):
+    """
+    내 관심 기술목록에 맞는 최근 글을 골라 요약한 오늘의 브리핑을 만드는 기능
+    """
+    item = runtime.store.get(('users', ), 'me')
+    if item is None:
+        return '저장된 관심 기술목록이 없다. 관심기술을 알려달라고 물어봐'
+
+    result = briefing_graph.invoke({'interests': item.value['interests']})
+    return result['briefing']
+
+
 SYSTEM_PROMPT = '''
 너는 개발 소식 비서야. 짧게 한국어로 답해줘
 
 - 소식을 물어보면 도구로 찾은 글만 답하고, 글마다 링크 붙여줘
 - 찾은 글이 없으면 없다고 말해줘
 - 사용자가 관심 기술을 말하면 save_interests로 저장 / 관심글을 물어보면 get_interests로 확인.
+- 브리핑을 부탁받으면 make_briefing을 사용해서 받은 브리핑을 리턴
 '''
 
 agent = create_agent(
@@ -121,7 +224,8 @@ agent = create_agent(
         search_articles, 
         summarize_article,
         save_interests,
-        get_interests    
+        get_interests,
+        make_briefing,    
     ],
     system_prompt=SYSTEM_PROMPT
 )
