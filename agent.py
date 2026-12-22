@@ -130,7 +130,7 @@ class BriefingState(TypedDict):
     summaries: Annotated[list[str], operator.add]
     briefing: str
 
-class ArticleState(TypeDict):
+class ArticleState(TypedDict):
     article: dict
     
 def pick(state: BriefingState):
@@ -179,7 +179,7 @@ def summarize_all(state: BriefingState):
 
     return {'summaries': summaries}
 
-def summarize_one():
+def summarize_one(state):
     article = state['article']
     if article['source'] == 'geeknews':
         summary = article['summary']
@@ -188,7 +188,7 @@ def summarize_one():
     return {'summaries': [f'{article['title']}\n{article['link']}\n{summary}']}
 
 def to_each_article(state: BriefingState):
-    sends = [Send(1), Send(2), Send(3)....]
+    sends = []
 
     for article in state['articles']:
         sends.append(Send('summarize_one', {'article': article}))
@@ -207,14 +207,12 @@ def write_briefing(state: BriefingState):
 
 builder = StateGraph(BriefingState)
 builder.add_node('pick', pick)
-builder.add_node('summarize_all', summarize_all)
+builder.add_node('summarize_one', summarize_one)
 builder.add_node('write_briefing', write_briefing)
 
 builder.add_edge(START, 'pick')
-builder.add_edge('pick', 'summarize_all')
-
-builder.add_edge('summarize_all', 'write_briefing')
 builder.add_conditional_edges('pick', to_each_article, ['summarize_one'])
+builder.add_edge('summarize_one', 'write_briefing')
 
 builder.add_edge('write_briefing', END)
 briefing_graph = builder.compile()

@@ -8,5 +8,6 @@ class Settings(BaseSettings):
 
     DB_URL: str
     ANTHROPIC_API_KEY: str
+    DISCORD_WEBHOOK_URL: str = ''
 
 settings = Settings()
