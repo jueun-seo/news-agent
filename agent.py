@@ -1,7 +1,7 @@
 from langchain.agents import create_agent
 from langchain_anthropic import ChatAnthropic
 from config import settings
-from langchain.tools import tool
+from langchain.tools import tool, ToolRuntime
 from database import SessionLocal
 from models import Article
 from sqlalchemy import select
@@ -88,16 +88,40 @@ def summarize_article(link: str):
     result = reader.invoke({'messages': [{'role': 'user', 'content': link}]})
     return result['messages'][-1].text
 
+@tool
+def save_interests(interests: list[str], runtime: ToolRuntime):
+    """
+    내 관심 기술 목록을 저장한다. 예) ['AI', 'python', ...]
+    """
+    runtime.store.put(('users', ), 'me', {'interests': interests})
+
+@tool
+def get_interests(runtime: ToolRuntime):
+    """
+    저장해둔 관심 기술 목록을 가져온다.
+    """
+    item = runtime.store.get(('users',), 'me')
+    if item is None:
+        return '저장된 관심 기술이 없습니다.'
+    return item.value['interests']
+
 
 SYSTEM_PROMPT = '''
 너는 개발 소식 비서야. 짧게 한국어로 답해줘
 
 - 소식을 물어보면 도구로 찾은 글만 답하고, 글마다 링크 붙여줘
 - 찾은 글이 없으면 없다고 말해줘
+- 사용자가 관심 기술을 말하면 save_interests로 저장 / 관심글을 물어보면 get_interests로 확인.
 '''
 
 agent = create_agent(
     model,
-    tools =[recent_articles, search_articles, summarize_article],
+    tools =[
+        recent_articles, 
+        search_articles, 
+        summarize_article,
+        save_interests,
+        get_interests    
+    ],
     system_prompt=SYSTEM_PROMPT
 )
